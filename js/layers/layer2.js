@@ -60,7 +60,7 @@ addLayer("l2", {
                 "main-display", "blank",
                 ["display-text", function () { return `用转生点数固化第一层虚空采集器升级；购买后原升级失效且无法再购买。` }],
                 "blank",
-                ["upgrades",[20,21,22,23,24]],
+                ["upgrades",[20,21,22,23,24,25]],
             ], unlocked() { return player.l8.voidShaped }
         },
     },
@@ -87,10 +87,21 @@ addLayer("l2", {
         if (hasMilestone("l4", 6)) keep.push("upgrades");
         if (hasMilestone("l4", 14) || hasMilestone('l8', 0)) keep.push("milestones");
         if (resettingLayer === "l3") {
-            const solidIds = [201,202,203,204,205,211,212,213,214,215,221,222,223,224,225,231,232,233,234,235]
+            const solidIds = [201,202,203,204,205,211,212,213,214,215,221,222,223,224,225,231,232,233,234,235,241,242,243,244,245,251,252,253,254,255]
             const solids = solidIds.filter(id => hasUpgrade("l2", id))
+            // 虚空致密第 9 排（l3-93，仅虚空成形内）：致密重置保留核心等级（含二阶核心）
+            const keepCore = (player.l8.voidShaped && hasUpgrade("l3", 93)) ? getBuyableAmount("l2", 11) : null
+            const keepSecondCore = (player.l8.voidShaped && hasUpgrade("l3", 93)) ? getBuyableAmount("l2", 12) : null
             layerDataReset("l2", keep, km)
             for (const id of solids) if (!player.l2.upgrades.includes(id)) player.l2.upgrades.push(id)
+            if (keepCore) setBuyableAmount("l2", 11, keepCore)
+            if (keepSecondCore) setBuyableAmount("l2", 12, keepSecondCore)
+            // 虚空成形：致密重置后按快照恢复转生点数与 L2 升级
+            if (player.l8.voidShaped && player.l3.voidSnap) {
+                const s = player.l3.voidSnap
+                player.l2.points = new Decimal(s.trans)
+                player.l2.upgrades = s.l2upg.slice()
+            }
             return
         }
         if (layers[resettingLayer].row > this.row) layerDataReset("l2", keep, km);
@@ -172,6 +183,8 @@ addLayer("l2", {
         if(hasUpgrade("l2",235)) gain = gain.mul(upgradeEffect("l2",235))
         // 无穷递归：侵蚀之后转生点数×(1+log10(1+转生点数)^2)
         if(hasUpgrade("l1",26)) gain = gain.mul(upgradeEffect("l1",26))
+        // L3 第10排：侵蚀之后转生点数小乘区
+        if(player.l8.voidShaped && layers.l3 && layers.l3.voidRebirthBoost) gain = gain.mul(layers.l3.voidRebirthBoost())
         // 数据终结（l1-36）：侵蚀之后先 ^4，再由核心回响放大
         if(hasUpgrade("l1",36)) gain = gain.pow(4)
         // 核心回响：侵蚀之后乘(1+核心等级)，避免被侵蚀软上限压掉
@@ -479,6 +492,41 @@ addLayer("l2", {
             unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 244) },
             style() { return layers.l2.solidStyle(245) },
         },
+        251: {
+            title: "固化共鸣器MK.I",
+            description: "每次采集自动复读10%的冲击效果（不消耗虚空矿石），冲击效果×1.5",
+            cost: new Decimal('e50'),
+            unlocked() { return player.l8.voidShaped },
+            style() { return layers.l2.solidStyle(251) },
+        },
+        252: {
+            title: "固化共鸣器MK.II",
+            description: "每次采集自动复读25%的冲击效果（不消耗虚空矿石），冲击效果×1.5",
+            cost: new Decimal('e55'),
+            unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 251) },
+            style() { return layers.l2.solidStyle(252) },
+        },
+        253: {
+            title: "固化共鸣器MK.III",
+            description: "每次采集自动复读50%的冲击效果（不消耗虚空矿石），冲击效果×1.5",
+            cost: new Decimal('e60'),
+            unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 252) },
+            style() { return layers.l2.solidStyle(253) },
+        },
+        254: {
+            title: "固化共鸣器MK.IV",
+            description: "每次采集自动复读100%的冲击效果（不消耗虚空矿石），冲击效果×1.5",
+            cost: new Decimal('e65'),
+            unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 253) },
+            style() { return layers.l2.solidStyle(254) },
+        },
+        255: {
+            title: "固化共鸣器MK.V",
+            description: "每次采集自动复读200%的冲击效果（不消耗虚空矿石），冲击效果×1.5",
+            cost: new Decimal('e70'),
+            unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 254) },
+            style() { return layers.l2.solidStyle(255) },
+        },
         11: {
             title: "艰难的抉择",
             description() {
@@ -626,7 +674,7 @@ addLayer("l2", {
         24: {
             title: "超立方",
             description: "点数获取^1.1",
-            cost: new Decimal(2000),
+            cost() { return player.l8.voidShaped ? new Decimal(2000) : new Decimal(1e9) },
             unlocked() { return hasUpgrade("l2", 23) },
 			charged: {
 				text: '真空湍流效率^1.1',
@@ -638,7 +686,7 @@ addLayer("l2", {
         25: {
             title: "更加艰难的抉择",
             description: "解锁转生增幅器",
-            cost: new Decimal(1e4),
+            cost() { return player.l8.voidShaped ? new Decimal(1e4) : new Decimal(1e11) },
             unlocked() { return hasUpgrade("l2", 24) },
 			charged: {
 				text: '解锁转生增幅器的充能',
@@ -649,7 +697,7 @@ addLayer("l2", {
         31: {
             title: "限制突破",
             description: "第一个复制器效果使用更好的公式",
-            cost: new Decimal(1e5),
+            cost() { return player.l8.voidShaped ? new Decimal(1e5) : new Decimal(5e13) },
             unlocked() { return hasUpgrade("l2", 25) },
         },
         32: {
@@ -685,8 +733,8 @@ addLayer("l2", {
         41: {
             title: "增幅器I-A",
             description: "移除第三个数据升级的一重软上限",
-            cost: new Decimal(1e4),
-            canAfford() { return (!hasUpgrade("l2", 42) || hasUpgrade('l3', 42)) && player.l2.points.gte(this.cost) },
+            cost() { return player.l8.voidShaped ? new Decimal(1e4) : new Decimal(5e10) },
+            canAfford() { return (!hasUpgrade("l2", 42) || hasUpgrade('l3', 42)) && player.l2.points.gte(tmp.l2.upgrades[41].cost) },
             unlocked() { return hasUpgrade("l2", 25) },
             ignoreAutoUpgrade: () => !hasUpgrade('l3', 42),
 			charged: {
@@ -712,8 +760,8 @@ addLayer("l2", {
         42: {
             title: "增幅器I-B",
             description: "移除第五个数据升级的一重软上限",
-            cost: new Decimal(1e4),
-            canAfford() { return (!hasUpgrade("l2", 41) || hasUpgrade('l3', 42)) && player.l2.points.gte(this.cost) },
+            cost() { return player.l8.voidShaped ? new Decimal(1e4) : new Decimal(5e10) },
+            canAfford() { return (!hasUpgrade("l2", 41) || hasUpgrade('l3', 42)) && player.l2.points.gte(tmp.l2.upgrades[42].cost) },
             unlocked() { return hasUpgrade("l2", 25) },
             ignoreAutoUpgrade: () => !hasUpgrade('l3', 42),
 			charged: {

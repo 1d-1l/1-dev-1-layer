@@ -172,12 +172,31 @@ addLayer("l1", {
     },
     doReset(resettingLayer) {
         let keep = []
+        // 虚空致密第 9 排（l3-91/92，仅虚空成形内）：转生重置（L2 重置）时保留虚空矿石 / 数据
+        if (resettingLayer === "l2" && player.l8.voidShaped) {
+            if (hasUpgrade("l3", 91)) keep.push("voidMine")
+            if (hasUpgrade("l3", 92)) keep.push("points")
+        }
         if (hasMilestone("l2", 2)) keep.push("repl")
         if (hasMilestone("l2", 5)) keep.push("points")
         if (hasMilestone("l4", 5)) keep.push("upgrades")
         if (player.l1.autoReset) keep.push("autoReset")
         if (player.l1.autoImpact) keep.push("autoImpact")
-        if (layers[resettingLayer].row > this.row) layerDataReset("l1", keep)
+        if (layers[resettingLayer].row > this.row) {
+            layerDataReset("l1", keep)
+            // 虚空成形：致密重置后按快照恢复「能把 L3 重置做出来的那套 L1 进度」
+            if (resettingLayer === "l3" && player.l8.voidShaped && player.l3.voidSnap) {
+                const s = player.l3.voidSnap
+                player.l1.points = new Decimal(s.data)
+                player.l1.voidMine = new Decimal(s.ore)
+                player.l1.repl = new Decimal(s.repl)
+                player.l1.datadupe = new Decimal(s.datadupe)
+                player.l1.datamine = new Decimal(s.datamine)
+                player.l1.ascendBoost = new Decimal(s.ascend)
+                player.l1.minechance = s.minechance
+                player.l1.upgrades = s.l1upg.slice()
+            }
+        }
     },
     color: "#FFFFFF",
     requires: new Decimal(10), // Can be a function that takes requirement increases into account
@@ -255,6 +274,8 @@ addLayer("l1", {
         if(hasUpgrade("l2",213)) gain = gain.pow(2)
         // 固化协同机MK.I：对侵蚀之后的数据有?
         if(hasUpgrade("l2",231)) gain = gain.pow(upgradeEffect("l2",231))
+        // 虚空致密第 9 排（l3-94/95，仅虚空成形内）：侵蚀之后数据 ×1.5 / ×2
+        if(player.l8.voidShaped && layers.l3 && layers.l3.voidDataBoost) gain = gain.mul(layers.l3.voidDataBoost())
 		return gain.floor().max(0);
 	},
 	erosionSoftcapActive() {
@@ -387,7 +408,7 @@ addLayer("l1", {
             }
         }
         // 数据洪流（l2-26）：每秒获得 1e10% 重置数据
-        if(hasUpgrade("l2",26)) addPoints("l1", tmp.l1.resetGain.mul(1e8).mul(diff))
+        if(player.l8.voidShaped && hasUpgrade("l2",26)) addPoints("l1", tmp.l1.resetGain.mul(1e8).mul(diff))
         // 自动谐振（l2-36）：谐振跃迁解锁后自动完?
         if(player.l8.voidShaped && hasUpgrade("l2",36) && player.l1.resonanceJump < 4 && layers.l1.clickables[21].canClick()) layers.l1.clickables[21].onClick()
         // 自动采集：按当前自动采集速度结算，度越高间隔越短
@@ -424,6 +445,18 @@ addLayer("l1", {
         return n(base).mul(Decimal.pow(1.5, solidCount))
     },
     resonanceFraction() {
+        // 固化共鸣器（l2-251..255，仅虚空成形内）：与 l1-91..95 同效果，固化后优先取固化版
+        if(player.l8.voidShaped){
+            let solid = 0
+            for(const id of [251,252,253,254,255]) if(hasUpgrade('l2', id)) solid = id
+            if(solid){
+                if(solid === 255) return 2
+                if(solid === 254) return 1
+                if(solid === 253) return 0.5
+                if(solid === 252) return 0.25
+                return 0.1
+            }
+        }
         if(hasUpgrade("l1", 95)) return 2
         if(hasUpgrade("l1", 94)) return 1
         if(hasUpgrade("l1", 93)) return 0.5
@@ -498,6 +531,12 @@ addLayer("l1", {
         if(player.l8.voidShaped && layers.l2) gain = gain.mul(buyableEffect('l2', 32))
         if(player.l8.voidShaped && hasUpgrade("l2",91) && layers.l2) gain = gain.mul(buyableEffect('l2', 21)[2])
         if(player.l8.voidShaped && hasUpgrade("l2",92)) gain = gain.pow(1.25)
+        // 固化共鸣器：每一级让冲击效果×1.5
+        if(player.l8.voidShaped){
+            let solidCnt = 0
+            for(const id of [251,252,253,254,255]) if(hasUpgrade('l2', id)) solidCnt++
+            if(solidCnt > 0) gain = gain.mul(n(1.5).pow(solidCnt))
+        }
         return gain
     },
     dupeSoftcapStart(){
@@ -734,7 +773,7 @@ addLayer("l1", {
                 if (!hasUpgrade('l1', this.id)) return n(1)
                 let b = upgradeEffect("l1", 25).add(0.05)
                 let eff = upgradeEffect("l1", 21).pow(b)
-                if (eff.gte(1e50)) eff = eff.div(1e50).pow(0.01).times(1e50)
+                if (eff.gte(1e50)) eff = eff.div(1e50).pow((!player.l8.voidShaped && hasUpgrade("l1", 27)) ? 0.1 : 0.01).times(1e50)
                 return eff
             },
             effectDisplay() { let a = "x" + format(this.effect()); return a; },
@@ -780,6 +819,17 @@ addLayer("l1", {
             effect(){ return n(1).add(player.l2.points.add(1).log10().pow(2)) },
             cost: new Decimal('e1.111e11'),
             unlocked() { return hasUpgrade("l1",25) },
+        },
+        27: {
+            title: "递归递归递归递归递归递归",
+            description: "本行第一个升级更好，本行第四个升级的第一软上限更弱",
+            cost: new Decimal('1e3840'),
+            unlocked() { return !player.l8.voidShaped && hasMilestone('l4', 19) },
+            charged: {
+                text: '本行第一个升级充能效果^1.5',
+                cost: n(1e292),
+                effect() { return n(1.5); },
+            },
         },
         31: {
             title: "重复了无数加一次的开始",
@@ -1260,13 +1310,13 @@ addLayer("l1", {
 })
 // l2-16：虚空采集器全解锁；已固化的采集器升级仍然保持失?
 const voidUpgradeIds = [41,42,43,44,45,51,52,53,54,55,61,62,63,64,65,71,72,73,74,75,81,82,83,84,85,91,92,93,94,95]
-const solidifiedPair = {41:201,42:202,43:203,44:204,45:205,51:211,52:212,53:213,54:214,55:215,61:221,62:222,63:223,64:224,65:225,71:231,72:232,73:233,74:234,75:235,81:241,82:242,83:243,84:244,85:245}
+const solidifiedPair = {41:201,42:202,43:203,44:204,45:205,51:211,52:212,53:213,54:214,55:215,61:221,62:222,63:223,64:224,65:225,71:231,72:232,73:233,74:234,75:235,81:241,82:242,83:243,84:244,85:245,91:251,92:252,93:253,94:254,95:255}
 for (const id of voidUpgradeIds) {
     const u = layers.l1.upgrades[id]
     const orig = u.unlocked
     u.unlocked = function() {
         if (solidifiedPair[id] && hasUpgrade("l2", solidifiedPair[id])) return true
-        if (hasUpgrade("l2", 16)) return true
+        if (player.l8.voidShaped && hasUpgrade("l2", 16)) return true
         return orig.call(this)
     }
 }

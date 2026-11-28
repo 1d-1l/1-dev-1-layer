@@ -17,6 +17,7 @@ addLayer("l3", {
             sing: n(0),
             resetTime: n(0),
             storedSecondCore: n(0),
+            voidSnap: false,
         }
     },
     color: "#00d2e0",
@@ -56,6 +57,7 @@ addLayer("l3", {
 		gain = gain.mul(tmp[layer].directMult)
 	
 		if(player.l8.erosion.run[2]) gain = gain.max(1).log10().pow(layers.l8.erosionEff(2)).pow_base(10);
+		if(player.l8.voidShaped) gain = gain.mul(layers.l3.voidDenseBoost());
 		return gain.floor().max(0);
 	},
     passiveGeneration() {
@@ -97,8 +99,38 @@ addLayer("l3", {
         let base = player.l3.points.max(1).log10().mul(0.04).add(1).pow(2)
         return base;
     },
-    singEff1() {
-        let base = n(1);
+    // ===== 虚空成形限定（第 9 排）：小步叠加，全部走 voidShaped 分支 =====
+    // 侵蚀 ^0.02 会把数值压平，所以这里只做「侵蚀之后」的小乘区（×1.5 / ×2），
+    // 靠排内叠加与后续排累量级，单条不超过 ×3。
+    voidDataBoost() {
+        if (!player.l8.voidShaped) return n(1)
+        let mult = n(1)
+        if (hasUpgrade('l3', 94)) mult = mult.mul(1.5)
+        if (hasUpgrade('l3', 95)) mult = mult.mul(2)
+        // 第 11 排：数据轴（累计 ×13.5）
+        if (hasUpgrade('l3', 111)) mult = mult.mul(1.5)
+        if (hasUpgrade('l3', 112)) mult = mult.mul(1.5)
+        if (hasUpgrade('l3', 113)) mult = mult.mul(2)
+        if (hasUpgrade('l3', 114)) mult = mult.mul(2)
+        if (hasUpgrade('l3', 115)) mult = mult.mul(3)
+        return mult
+    },
+    voidDenseBoost() {
+        if (!player.l8.voidShaped) return n(1)
+        let mult = n(1)
+        if (hasUpgrade('l3', 103)) mult = mult.mul(1.5)
+        if (hasUpgrade('l3', 104)) mult = mult.mul(2)
+        if (hasUpgrade('l3', 105)) mult = mult.mul(3)
+        return mult
+    },
+    voidRebirthBoost() {
+        if (!player.l8.voidShaped) return n(1)
+        let mult = n(1)
+        if (hasUpgrade('l3', 101)) mult = mult.mul(1e10)
+        if (hasUpgrade('l3', 102)) mult = mult.mul(1e20)
+        return mult
+    },
+    singEff1() {        let base = n(1);
         let cap = n(1.2)
         base = base.add(player.l3.sing.max(0.1).mul(10).ln().pow(3).root(2).div(1000)).min(cap);
         base = base.pow(buyableEffect('l8', 1025));
@@ -626,6 +658,143 @@ addLayer("l3", {
             currencyInternalName: 'sing',
             currencyLayer: 'l3',
         },
+        // ===== 虚空成形限定（第 9 排：虚空致密，小步叠加）=====
+        91: {
+            title: "虚空保留I",
+            description: "虚空成形内：转生重置（第二层重置）不再清空虚空矿石",
+            cost: new Decimal(4),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && player.l3.total.gte(1) },
+        },
+        92: {
+            title: "虚空保留II",
+            description: "虚空成形内：转生重置（第二层重置）不再清空数据",
+            cost: new Decimal(5),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 91) },
+        },
+        93: {
+            title: "虚空保留III",
+            description: "虚空成形内：致密重置（第三层重置）保留核心等级与二阶核心",
+            cost: new Decimal(6),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 92) },
+        },
+        94: {
+            title: "致密采集I",
+            description() { return `虚空成形内：侵蚀之后数据获取 ×${format(layers.l3.voidDataBoost())}` },
+            cost: new Decimal(1e5),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 93) },
+        },
+        95: {
+            title: "致密采集II",
+            description() { return `虚空成形内：侵蚀之后数据获取 ×${format(layers.l3.voidDataBoost())}` },
+            cost: new Decimal(1e6),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 94) },
+        },
+        101: {
+            title: "转生采集I",
+            description: "虚空成形内：侵蚀之后转生点数获取 ×1e10",
+            cost: new Decimal('e7'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 95) },
+        },
+        102: {
+            title: "转生采集II",
+            description: "虚空成形内：侵蚀之后转生点数获取 ×1e20",
+            cost: new Decimal('e8'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 101) },
+        },
+        103: {
+            title: "致密采集III",
+            description: "虚空成形内：侵蚀之后致密点数获取 ×1.5",
+            cost: new Decimal('e9'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 102) },
+        },
+        104: {
+            title: "致密采集IV",
+            description: "虚空成形内：侵蚀之后致密点数获取 ×2",
+            cost: new Decimal('e10'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 103) },
+        },
+        105: {
+            title: "致密采集V",
+            description: "虚空成形内：侵蚀之后致密点数获取 ×3",
+            cost: new Decimal('e11'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 104) },
+        },
+        // ===== 第 11 排：数据轴（侵蚀之后，单条 ×1.5–×3，累计 ×13.5）=====
+        111: {
+            title: "虚空数据I",
+            description: "虚空成形内：侵蚀之后数据获取 ×1.5",
+            cost: new Decimal('e12'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 105) },
+        },
+        112: {
+            title: "虚空数据II",
+            description: "虚空成形内：侵蚀之后数据获取 ×1.5",
+            cost: new Decimal('e13'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 111) },
+        },
+        113: {
+            title: "虚空数据III",
+            description: "虚空成形内：侵蚀之后数据获取 ×2",
+            cost: new Decimal('e14'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 112) },
+        },
+        114: {
+            title: "虚空数据IV",
+            description: "虚空成形内：侵蚀之后数据获取 ×2",
+            cost: new Decimal('e15'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 113) },
+        },
+        115: {
+            title: "虚空数据V",
+            description: "虚空成形内：侵蚀之后数据获取 ×3",
+            cost: new Decimal('e16'),
+            currencyDisplayName: '致密点数',
+            currencyInternalName: 'points',
+            currencyLayer: 'l3',
+            unlocked() { return player.l8.voidShaped && hasUpgrade('l3', 114) },
+        },
     },
     challenges: {
         11: {
@@ -661,6 +830,18 @@ addLayer("l3", {
         },
     },
     tabFormat: {
+        "虚空致密": {
+            content: [
+                "main-display",
+                "prestige-button",
+                "resource-display",
+                "blank",
+                ["display-text", function () { return `虚空成形内的第三层内容：一排小升级叠加（价格用致密点数）。` }],
+                ["upgrades", [9,10,11]],
+            ],
+            unlocked() { return player.l8.voidShaped },
+            buttonStyle() { return { 'border-color': '#00d2e0', 'color': '#00d2e0', 'box-shadow': '0px 0px 12px #00d2e0' }; },
+        },
         "主页": {
             content: [["infobox", "introBox"],
                 "main-display",
@@ -698,6 +879,22 @@ addLayer("l3", {
     layerShown() { return hasUpgrade('l2', 33) || player.l3.total.gt(0) || player.l4.unlocked },
     autoUpgrade() { return hasMilestone('l8', 3) },
     doReset(resettingLayer) {
+        // 虚空成形：致密重置前把「当时能做 L3 重置的 L1/L2 进度」存成快照，
+        // 重置后由 l1/l2 的 doReset 原样恢复（所以一定还能回到这个进度）。
+        if (resettingLayer === 'l3' && player.l8.voidShaped) {
+            player.l3.voidSnap = {
+                data: player.l1.points.toString(),
+                ore: player.l1.voidMine.toString(),
+                repl: player.l1.repl.toString(),
+                datadupe: player.l1.datadupe.toString(),
+                datamine: player.l1.datamine.toString(),
+                ascend: player.l1.ascendBoost.toString(),
+                minechance: player.l1.minechance,
+                l1upg: player.l1.upgrades.slice(),
+                trans: player.l2.points.toString(),
+                l2upg: player.l2.upgrades.slice(),
+            }
+        }
         let keep = [];
         if (hasMilestone("l4", 12)) keep.push("upgrades");
         if (hasMilestone("l4", 14)) keep.push("milestones");
