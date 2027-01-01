@@ -1,4 +1,6 @@
 (()=>{
+const MineTime=0.1//手动点击间隔(s) l1更墙了
+
 const voiddataupg = {
     cost: n(1),
 	color: 'white',
@@ -26,15 +28,16 @@ const voiddataupg = {
 }
 // 自动采集效率：初始 10%，自动化MK.II~V 分别为 25% / 50% / 75% / 100%
 function voidMineEfficiency() {
-	if(hasUpgrade("l2",225)) return 1
-	if(hasUpgrade("l2",224)) return 0.75
-	if(hasUpgrade("l2",223)) return 0.5
-	if(hasUpgrade("l2",222)) return 0.25
-	if(hasUpgrade("l1",65)) return 1
-	if(hasUpgrade("l1",64)) return 0.75
-	if(hasUpgrade("l1",63)) return 0.5
-	if(hasUpgrade("l1",62)) return 0.25
-	return 0.1
+    let e=0.1;
+	if(hasUpgrade("l2",225)) e=1
+	else if(hasUpgrade("l2",224)) e= 0.75
+	else if(hasUpgrade("l2",223)) e= 0.5
+	else if(hasUpgrade("l2",222)) e= 0.25
+	if(hasUpgrade("l1",65)) return Math.max(e,1)
+	if(hasUpgrade("l1",64)) return Math.max(e,0.75)
+	if(hasUpgrade("l1",63)) return Math.max(e,0.5)
+	if(hasUpgrade("l1",62)) return Math.max(e,0.25)
+	return e
 }
 function hasRefiner(id) {
 	return hasUpgrade("l1", id) || hasUpgrade("l2", id + 160)
@@ -57,7 +60,7 @@ function voidMineOnce(yieldMult = 1) {
 		if(hasUpgrade("l1",34)) g = g.pow(1.25)
 		if(hasUpgrade("l1",35)) g = g.pow(1.5)
 		if(hasUpgrade("l2",91)) g = g.pow(buyableEffect("l2",21)[1])
-		// 核心虚空增益I：虚空矿石获取?1+核心等级)，不受常的核心增益I影响
+		// 核心虚空增益I：虚空矿石获取乘(1+核心等级)，不受常的核心增益I影响
 		if(player.l8.voidShaped) g = g.mul(getBuyableAmount("l2", 11).add(1))
 		// 虚空共鸣（L2 buyable 31）：虚空矿石获取×2^等级
 		if(player.l8.voidShaped && layers.l2) g = g.mul(buyableEffect('l2', 31))
@@ -158,6 +161,7 @@ addLayer("l1", {
             softcaplv1: n(0),
             mining: false,
             mineTimer: n(0),
+            mineTime: MineTime,
             ascendBoost: n(1),
             resonanceJump: 0,
             autoReset: false,
@@ -261,18 +265,23 @@ addLayer("l1", {
             gain = gain.div(1e100).max(1).log10().pow(p).mul(1e100)
         }
         //侵蚀软上限
-        else if(player.l8.voidShaped && gain.gte(1e100)) gain = gain.div(1e100).max(1).log10().pow(gain.pow(gain.max(10).log10().max(10).log10().max(10).log10().max(1).pow_base(2)).max(10).log10().max(10).log10().pow(0.2).max(0).pow_base(0.3)).pow_base(10).times(1e100);
+        else if(player.l8.voidShaped && gain.gte(1e100)) gain = gain.div(1e100).max(1)
+            .log10().pow(
+                gain.pow(
+                    gain.max(10).log10().max(10).log10().max(10).log10().max(1).pow_base(2)
+                ).max(10).log10().max(10).log10().pow(0.2).max(0).pow_base(0.3)
+            ).pow_base(10).times(1e100);
         // 协同机MK.V：侵蚀之后，基于虚空矿石提高转生点数
-        // 已移?layer2 ?getResetGain()
-        // 核心虚空增益II：虚空成形后，数据在侵蚀之后×2^核心等级
-        if(layers.l2 && layers.l2.coreVoidGain2) gain = gain.mul(layers.l2.coreVoidGain2())
+        // 已移除layer2 的getResetGain()//w
+        // 核心虚空增益II：虚空成形后，数据在侵蚀之后^log2(核心等级+1)
+        if(layers.l2 && layers.l2.coreVoidGain2) gain = gain.pow(layers.l2.coreVoidGain2())
         // 数据回响（l2-2）：数据在侵蚢之后×(1+核心等级)
         if(layers.l2 && layers.l2.coreEchoData) gain = gain.mul(layers.l2.coreEchoData())
         // 数据层自动化里程碑：数据获取 ×10
         if(player.l8.voidShaped && hasMilestone('l2', 6)) gain = gain.mul(10)
-        // 固化精炼器MK.III：数据获取^2，放在侵蚢软上限之?
-        if(hasUpgrade("l2",213)) gain = gain.pow(2)
-        // 固化协同机MK.I：对侵蚀之后的数据有?
+        // 固化精炼器MK.III：数据获取^5，放在侵蚀软上限之后//
+        if(hasUpgrade("l2",213)) gain = gain.pow(5)
+        // 固化协同机MK.I：对侵蚀之后的数据有加成//
         if(hasUpgrade("l2",231)) gain = gain.pow(upgradeEffect("l2",231))
         // 虚空致密第 9 排（l3-94/95，仅虚空成形内）：侵蚀之后数据 ×1.5 / ×2
         if(player.l8.voidShaped && layers.l3 && layers.l3.voidDataBoost) gain = gain.mul(layers.l3.voidDataBoost())
@@ -398,7 +407,7 @@ addLayer("l1", {
         // QoL：第二层转生后第丢层数据为 0 时，自动做一次第丢层重置，把主点数转成数据
         let autoQoL = player.l8.voidShaped && hasMilestone('l2', 6)
         if((autoQoL || (player.l8.voidShaped && hasUpgrade("l2", 4) && player.l1.autoReset)) && player.l1.points.lt(1) && player.points.gt(0) && canReset('l1')) doReset('l1')
-        // QoL：自动采?+ 自动冲击（需要先在第二层购买对应协议?
+        // QoL：自动采集+ 自动冲击（需要先在第二层购买对应协议）
         if(player.l8.voidShaped){
             if((autoQoL || (hasUpgrade("l2", 4) && player.l1.autoReset) || (hasUpgrade("l2", 5) && player.l1.autoImpact)) && !player.l1.mining) Vue.set(player.l1, "mining", true)
             player.l1.impactTimer = player.l1.impactTimer.sub(diff).max(0)
@@ -409,8 +418,10 @@ addLayer("l1", {
         }
         // 数据洪流（l2-26）：每秒获得 1e10% 重置数据
         if(player.l8.voidShaped && hasUpgrade("l2",26)) addPoints("l1", tmp.l1.resetGain.mul(1e8).mul(diff))
-        // 自动谐振（l2-36）：谐振跃迁解锁后自动完?
+        // 自动谐振（l2-36）：谐振跃迁解锁后自动完成
         if(player.l8.voidShaped && hasUpgrade("l2",36) && player.l1.resonanceJump < 4 && layers.l1.clickables[21].canClick()) layers.l1.clickables[21].onClick()
+        
+        player.l1.mineTime=Math.max(player.l1.mineTime-diff,0)
         // 自动采集：按当前自动采集速度结算，度越高间隔越短
         if(player.l1.mining)
         {
@@ -418,8 +429,8 @@ addLayer("l1", {
             player.l1.mineTimer = player.l1.mineTimer.add(diff)
             if(player.l1.mineTimer.gte(interval))
             {
-                // 单帧朢多补?000次，避免离线回来卡死；余量留在计时器?
-                let times = player.l1.mineTimer.div(interval).floor().min(3000)
+                // 单帧最多补1000次，避免离线回来卡死；余量留在计时器里
+                let times = player.l1.mineTimer.div(interval).floor().min(1000)
                 player.l1.mineTimer = player.l1.mineTimer.sub(times.mul(interval))
                 for(let i = 0;i < times.toNumber();i++) voidMineOnce(voidMineEfficiency())
             }
@@ -1046,7 +1057,7 @@ addLayer("l1", {
                 let eff =  player.l1.datadupe.add(1).pow(0.45).add(366.6).pow_base(1.25)
                 if(eff.gte('e250000')) eff = eff.div('e250000').pow(0.2).mul('e250000')
                 if(eff.gte('e2e6')) eff = eff.div('e2e6').max(1).log10().pow(0.8).pow_base(10).mul('e2e6')
-                //对冲击效果使用前先套丢层log10和?.05
+                //对冲击效果使用前先套丢层log10和乘0.05
                 eff = eff.log10().mul(0.05)
                 return eff
             },
@@ -1197,16 +1208,18 @@ addLayer("l1", {
         },
         13:{
         	display(){
-                return `<h3>执行一次采集</h3>立刻结算一次完整采集<br>成功率:${formatWhole(player.l1.minechance)}%`
+                return player.l1.mineTime>0?`休息${player.l1.mineTime.toFixed(2) }秒`:`<h3>执行一次采集</h3>立刻结算一次完整采集<br>成功率:${formatWhole(player.l1.minechance)}%`
 			},
 			onClick(){
+                if(player.l1.mineTime>0)return;
+                player.l1.mineTime=MineTime;
 				voidMineOnce()
 			},
 			style(){
 				return {"min-height":"0px","height":"100px","width":"100px","background-color":"#00000000","border-color":"white"};
 			},
 			canClick(){
-                return true
+                return player.l1.mineTime<=0
 			},
 			unlocked(){
 				return hasUpgrade("l1",31)
