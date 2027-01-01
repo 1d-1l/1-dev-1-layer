@@ -18,7 +18,7 @@ addLayer("l2", {
             }],
             ["display-text", function () {
                 if(!hasUpgrade("l2", 23)) return ``
-                if(player.l8.voidShaped) return `<span style="color:#000; text-shadow:0 0 2px #fff, 0 0 5px #fff, 0 0 10px #fff">核心虚空增益II：数据在侵蚀之后×${format(layers.l2.coreVoidGain2())}</span>`
+                if(player.l8.voidShaped) return `<span style="color:#000; text-shadow:0 0 2px #fff, 0 0 5px #fff, 0 0 10px #fff">核心虚空增益II：数据在侵蚀之后^${format(layers.l2.coreVoidGain2())}</span>`
                 return `核心增益II: 转生点数获取x${formatSmall(buyableEffect("l2", 11)[1])}` + (getBuyableAmount('l2', 12).gt(0) ? `(二阶核心使其^${format(buyableEffect("l2", 12)[1])})` : ``)
             }],
             ["display-text", function () { return getBuyableAmount('l2', 12).gt(0) ? `核心增益III: 奇点获取x${format(buyableEffect("l2", 12)[2])}` : `` }],
@@ -115,7 +115,7 @@ addLayer("l2", {
     exponent: 1 / 6, // Prestige currency exponent
     coreVoidGain2() {
         if(!player.l8.voidShaped || !hasUpgrade("l2", 23)) return n(1)
-        return Decimal.pow(2, getBuyableAmount('l2', 11))
+        return getBuyableAmount('l2', 11).add(1).log(2)
     },
     coreEchoData() {
         if(!player.l8.voidShaped || !hasUpgrade("l2", 2)) return n(1)
@@ -163,16 +163,8 @@ addLayer("l2", {
 		base = base.mul(buyableEffect('l8', 52));
 		return base
     },
-	getResetGain() {
-		let layer = 'l2';
-		if (tmp[layer].baseAmount.lt(tmp[layer].requires)) return decimalZero
-		let gain = tmp[layer].baseAmount.div(tmp[layer].requires).pow(tmp[layer].exponent).mul(tmp[layer].gainMult).pow(tmp[layer].gainExp)
-		if (gain.gte(tmp[layer].softcap)) gain = gain.pow(tmp[layer].softcapPower).mul(tmp[layer].softcap.pow(decimalOne.sub(tmp[layer].softcapPower)))
-		gain = gain.mul(tmp[layer].directMult)
-	
-		if(player.l8.erosion.run[1]) gain = gain.max(1).log10().pow(layers.l8.erosionEff(1)).pow_base(10);
-        if(hasUpgrade("l2",93)) gain = gain.pow(buyableEffect("l2",21)[3])
-        if(player.l8.voidShaped && gain.gte(1e30)) gain = gain.add(1).log10().pow(30).max(0)
+    gainMult2(){
+        let gain=new Decimal(1);
         if(hasUpgrade("l2",94)) gain = gain.mul(upgradeEffect("l2",94))
         if(hasUpgrade("l2",95)) gain = gain.mul(buyableEffect("l2",22)[1])
         if(hasUpgrade("l2",103)) gain = gain.pow(1.02)
@@ -185,6 +177,19 @@ addLayer("l2", {
         if(hasUpgrade("l1",26)) gain = gain.mul(upgradeEffect("l1",26))
         // L3 第10排：侵蚀之后转生点数小乘区
         if(player.l8.voidShaped && layers.l3 && layers.l3.voidRebirthBoost) gain = gain.mul(layers.l3.voidRebirthBoost())
+        return gain
+    },
+	getResetGain() {
+		let layer = 'l2';
+		if (tmp[layer].baseAmount.lt(tmp[layer].requires)) return decimalZero
+		let gain = tmp[layer].baseAmount.div(tmp[layer].requires).pow(tmp[layer].exponent).mul(tmp[layer].gainMult).pow(tmp[layer].gainExp)
+		if (gain.gte(tmp[layer].softcap)) gain = gain.pow(tmp[layer].softcapPower).mul(tmp[layer].softcap.pow(decimalOne.sub(tmp[layer].softcapPower)))
+		gain = gain.mul(tmp[layer].directMult)
+	
+		if(player.l8.erosion.run[1]) gain = gain.max(1).log10().pow(layers.l8.erosionEff(1)).pow_base(10);
+        if(hasUpgrade("l2",93)) gain = gain.pow(buyableEffect("l2",21)[3])
+        if(player.l8.voidShaped && gain.gte(1e30)) gain = gain.add(1).log10().pow(30).max(0)
+        gain=gain.mul(tmp.l2.gainMult2)
         // 数据终结（l1-36）：侵蚀之后先 ^4，再由核心回响放大
         if(hasUpgrade("l1",36)) gain = gain.pow(4)
         // 核心回响：侵蚀之后乘(1+核心等级)，避免被侵蚀软上限压掉
@@ -194,6 +199,20 @@ addLayer("l2", {
         if(player.l8.voidShaped) gain = gain.mul(buyableEffect('l2', 34))
 		return gain.floor().max(0);
 	},
+    getNextAt(){
+        let gain=(tmp.l2.getResetGain??new Decimal(0)).add(1);
+        if(player.l8.voidShaped && hasUpgrade("l2", 1)) gain = gain.div(upgradeEffect("l2", 1))
+        if(player.l8.voidShaped && hasUpgrade("l2", 6)) gain = gain.div(10)
+        // 转生共鸣（L2 buyable 34）：转生点数获取×2^等级
+        if(player.l8.voidShaped) gain = gain.div(buyableEffect('l2', 34))
+        if(hasUpgrade("l1",36)) gain = gain.root(4)
+        gain=gain.div(tmp.l2.gainMult2??new Decimal(0));
+        //lg(30)**30=2.05891132094649e44
+        if(player.l8.voidShaped && gain.gte(2.05891132094649e44)) gain = gain.root(30).pow10().sub(1);
+        if(hasUpgrade("l2",93)) gain = gain.root(buyableEffect("l2",21)[3]);
+        if(player.l8.erosion.run[1]) gain = gain.log10().root(layers.l8.erosionEff(1)).pow_base(10);
+        return getNextAt('l2',true,'normal',gain);
+    },
     passiveGeneration() {
         let mult = 0
         if (hasUpgrade('l3', 63)) mult = 1;
@@ -356,7 +375,7 @@ addLayer("l2", {
         },
         213: {
             title: "固化精炼器MK.III",
-            description: "矿石加成自身获取，数据获取^2",
+            description: "矿石加成自身获取，数据获取^5",
             cost: new Decimal(1e9),
             unlocked() { return player.l8.voidShaped && hasUpgrade("l2", 212) },
             style() { return layers.l2.solidStyle(213) },
@@ -660,7 +679,7 @@ addLayer("l2", {
         },
         23: {
             title: "紧密核心",
-            description(){ return player.l8.voidShaped ? `解锁核心虚空增益II（数据在侵蚀之后×${format(layers.l2.coreVoidGain2())}）` : `解锁第二个核心增益` },
+            description(){ return player.l8.voidShaped ? `解锁核心虚空增益II（数据在侵蚀之后^${format(layers.l2.coreVoidGain2())}）` : `解锁第二个核心增益` },
             cost: new Decimal(1e4),
             unlocked() { return hasUpgrade("l2", 22) },
 			charged: {
@@ -1362,7 +1381,7 @@ addLayer("l2", {
             style() { return layers.l2.solidStyle(245) },
         },
     },
-    clickables: {
+    /*clickables: {
         31: {
             display() { return `重置转生增幅器设置(这将使得你的复制器^0.5,并重置点数和转生点数!)` },
             style: { "height": "30px", "width": "500px", "background-color": "#ff00c333", "border-radius": "0%", "border": "2px solid", "border-color": "#ff00c3", "color": "#ff00c3", "text-shadow": "0 0 15px #ff00c3", "font-size": "15px" },
@@ -1375,7 +1394,7 @@ addLayer("l2", {
             },
             canClick() { return true }
         },
-    },
+    },*/
     coreEffect4() {
         if (!hasMilestone("l4", 20)) return new Decimal(1);
         let ret = player.l2.buyables[11].root(6);
@@ -1668,7 +1687,7 @@ addLayer("l2", {
                 this.onClick()
             },
 			unlocked(){
-				return hasUpgrade("l1",51)
+				return hasUpgrade("l1",51)||hasUpgrade("l2",201)
 			},
         },
         21:{
