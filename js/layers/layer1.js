@@ -269,8 +269,8 @@ addLayer("l1", {
             .log10().pow(
                 gain.pow(
                     gain.max(10).log10().max(10).log10().max(10).log10().max(1).pow_base(2)
-                ).max(10).log10().max(10).log10().pow(0.2).max(0).pow_base(0.3)
-            ).pow_base(10).times(1e100);
+                ).max(10).log10().max(10).log10().pow(0.2).max(0).pow_base(0.3).max(0.03)
+            ).softcap(8e6, 10, 3).pow_base(10).times(1e100);
         // 协同机MK.V：侵蚀之后，基于虚空矿石提高转生点数
         // 已移除layer2 的getResetGain()//w
         // 核心虚空增益II：虚空成形后，数据在侵蚀之后^log2(核心等级+1)

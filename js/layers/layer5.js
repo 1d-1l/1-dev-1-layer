@@ -213,10 +213,7 @@ addLayer("l5", {
         14: {
             title: "递归递归递归递归递归递归递归",
             description: `升级"递归递归递归递归递归"效果变得更好`,
-            cost: new Decimal('1e3135'),
-            currencyDisplayName: "转生点数",
-            currencyInternalName: "points",
-            currencyLayer: "l2",
+            cost: new Decimal(7),
             unlocked() { return hasUpgrade("l5", 13) },
         },
         15: {

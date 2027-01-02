@@ -150,12 +150,12 @@ function fixOldSave(oldVersion){
 
 //e后数字开根
 function expRoot(num, root) {
-    return n(10).pow(num.max(1).log10().add(1).root(root).sub(1))
+    return num.max(1).log10().add(1).root(root).sub(1).pow_base(10)
 }
 
 //e后数字乘方
 function expPow(num, pow) {
-    return n(10).pow(num.max(1).log10().add(1).pow(pow).sub(1))
+    return num.max(1).log10().add(1).pow(pow).sub(1).pow_base(10)
 }
 
 //软上限
